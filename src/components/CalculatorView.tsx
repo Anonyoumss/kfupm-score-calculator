@@ -10,7 +10,7 @@ import {
   Subject,
   UserAnswer,
 } from '../engine/scoring';
-import { apiUrl } from '../lib/api';
+import { saveSubmission } from '../lib/firestore';
 
 const SUBJECT_TABS: { key: Subject | 'all'; label: string }[] = [
   { key: 'all', label: 'جميع الأسئلة' },
@@ -115,25 +115,18 @@ export const CalculatorView: React.FC = () => {
 
     setSaving(true);
     try {
-      const res = await fetch(apiUrl('/api/submissions'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          displayName: userName.trim(),
-          includeInLeaderboard,
-          ...(inputMode === 'mistakes'
-            ? { scientificMistakes, skillsMistakes }
-            : { answers: answerList }),
-        }),
+      const id = await saveSubmission({
+        displayName: userName.trim(),
+        includeInLeaderboard,
+        score: computed.finalExpected,
+        scientificScore: computed.scientific.scoreExpected,
+        skillsScore: computed.skills.scoreExpected,
+        scientificMistakes: computed.scientific.scaledErrorsExpected,
+        skillsMistakes: computed.skills.scaledErrorsExpected,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setSavedId(data.id);
-      } else {
-        setSaveError('تعذر حفظ النتيجة. تحقق من اتصال الخدمة وحاول مجدداً.');
-      }
+      setSavedId(id);
     } catch {
-      setSaveError('تعذر الاتصال بخدمة الحفظ. يمكنك مشاهدة التقدير، لكن لم تُحفظ النتيجة.');
+      setSaveError('تعذر حفظ النتيجة في Firebase. قد تحتاج قواعد Firestore إلى النشر أو لم يتم تفعيل قاعدة البيانات.');
     } finally {
       setSaving(false);
     }

@@ -1,0 +1,133 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function isOwnerByEmailKey(docId) {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    match /users/{userId} {
+      allow read: if (request.auth != null
+          && (request.auth.uid == userId || resource.data.uid == request.auth.uid))
+        || isAdmin();
+      allow create, update: if request.auth != null
+        && (request.auth.uid == userId || request.resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    match /user_stats/{statId} {
+      allow read, write: if isOwnerByEmailKey(statId) || isAdmin();
+    }
+
+    match /saved_work/{workId} {
+      allow read, delete: if (request.auth != null
+          && resource.data.userEmail == request.auth.token.email)
+        || isAdmin();
+      allow create, update: if request.auth != null
+        && request.resource.data.userEmail == request.auth.token.email;
+    }
+
+    match /mistakes/{mistakeId} {
+      allow read, delete: if (request.auth != null
+          && resource.data.userEmail == request.auth.token.email)
+        || isAdmin();
+      allow create, update: if request.auth != null
+        && request.resource.data.userEmail == request.auth.token.email;
+    }
+
+    match /pdf_annotations_v2/{annId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /quiz_results/{resultId} {
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if (request.auth != null
+          && resource.data.userId == request.auth.uid)
+        || isAdmin();
+    }
+
+    match /questions/{questionId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    function validScoreSubmission() {
+      let data = request.resource.data;
+      let weightedScore = data.scientificScore * 0.75 + data.skillsScore * 0.25;
+      return data.keys().hasAll([
+          'displayName',
+          'includeInLeaderboard',
+          'score',
+          'scientificScore',
+          'skillsScore',
+          'scientificMistakes',
+          'skillsMistakes',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'displayName',
+          'includeInLeaderboard',
+          'score',
+          'scientificScore',
+          'skillsScore',
+          'scientificMistakes',
+          'skillsMistakes',
+          'createdAt'
+        ])
+        && data.displayName is string
+        && data.displayName.size() <= 24
+        && data.includeInLeaderboard is bool
+        && (data.includeInLeaderboard || data.displayName == '')
+        && data.score is int
+        && data.score >= weightedScore - 0.5
+        && data.score <= weightedScore + 0.5
+        && data.score >= 0
+        && data.score <= 1000
+        && data.scientificScore is int
+        && data.scientificScore >= 300
+        && data.scientificScore <= 900
+        && data.skillsScore is int
+        && data.skillsScore >= 300
+        && data.skillsScore <= 900
+        && data.scientificMistakes is int
+        && data.scientificMistakes >= 0
+        && data.scientificMistakes <= 88
+        && data.skillsMistakes is int
+        && data.skillsMistakes >= 0
+        && data.skillsMistakes <= 22
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.createdAt > request.time - duration.value(5, 'm');
+    }
+
+    match /kfupm_score_submissions/{submissionId} {
+      allow read: if true;
+      allow create: if validScoreSubmission();
+      allow update, delete: if false;
+    }
+
+    match /kfupm_score_visits/{visitId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.keys().hasAll(['createdAt'])
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.createdAt > request.time - duration.value(5, 'm');
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

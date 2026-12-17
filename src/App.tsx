@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CalculatorView } from './components/CalculatorView';
 import { PublicDashboard } from './components/PublicDashboard';
 import { LegalModal } from './components/LegalModal';
-import { apiUrl } from './lib/api';
+import { trackVisit } from './lib/firestore';
 
 export const App: React.FC = () => {
   const [view, setView] = useState<'calculator' | 'admin'>('calculator');
@@ -10,14 +10,15 @@ export const App: React.FC = () => {
   const [visitTrackingError, setVisitTrackingError] = useState(false);
 
   useEffect(() => {
-    if (sessionStorage.getItem('visit-counted')) return;
-    sessionStorage.setItem('visit-counted', 'true');
-    void fetch(apiUrl('/api/visits'), { method: 'POST' })
-      .then((response) => {
-        if (!response.ok) throw new Error('Visit count request failed');
-      })
+    const storageKey = 'kfupm-visit-session';
+    let sessionId = sessionStorage.getItem(storageKey);
+    if (!sessionId) {
+      sessionId = crypto.randomUUID();
+      sessionStorage.setItem(storageKey, sessionId);
+    }
+    void trackVisit(sessionId)
+      .then(() => setVisitTrackingError(false))
       .catch(() => {
-        sessionStorage.removeItem('visit-counted');
         setVisitTrackingError(true);
       });
   }, []);

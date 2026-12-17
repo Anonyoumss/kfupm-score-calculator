@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiUrl } from '../lib/api';
+import { getPublicStats } from '../lib/firestore';
 
 interface PublicStats {
   visits: number;
@@ -18,18 +18,16 @@ interface PublicStats {
 
 export const PublicDashboard: React.FC = () => {
   const [stats, setStats] = useState<PublicStats | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchStats = async () => {
     setLoading(true);
-    setError(false);
+    setError(null);
     try {
-      const response = await fetch(apiUrl('/api/public/stats'));
-      if (!response.ok) throw new Error('Public stats request failed');
-      setStats(await response.json() as PublicStats);
-    } catch {
-      setError(true);
+      setStats(await getPublicStats());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'تعذر الاتصال بـ Firebase.');
     } finally {
       setLoading(false);
     }
@@ -55,7 +53,8 @@ export const PublicDashboard: React.FC = () => {
 
       {error ? (
         <div className="m3-card" role="alert">
-          تعذر تحميل الإحصائيات. تأكد من إعداد واجهة API العامة ثم حاول مجدداً.
+          <strong>تعذر الاتصال بـ Firestore:</strong> {error}
+          <p>إذا كانت هذه أول مرة، انشر قواعد Firestore من مستودع المشروع باستخدام الأمر الموضح في README.</p>
         </div>
       ) : loading ? (
         <div className="m3-skeleton" style={{ height: '180px' }} />
