@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: kfupm-score-calculator-api
+    runtime: node
+    buildCommand: npm ci
+    startCommand: npm run server
+    disk:
+      name: score-calculator-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: FRONTEND_ORIGIN
+        value: https://anonyoumss.github.io

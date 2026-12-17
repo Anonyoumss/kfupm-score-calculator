@@ -2,16 +2,14 @@
  * KFUPM Early Admission Score Estimation Engine
  *
  * Based on:
- * 1. Official ETEC Guide: 110 questions (88 Scientific = 80%, 22 Skills = 20%).
+ * 1. Exam structure: 110 questions (88 Scientific, 22 Skills).
  *    Scientific weights: Math 27.3%, Physics 27.3%, Chemistry 22.7%, Biology 22.7%.
- * 2. Empirical 2027 Early Admission Statistics (n = 2,187 valid participants):
- *    - Saudis: Overall mean 689.6 | Scientific mean 694.6 (max 848) | Skills mean 674.1 (max 898.3)
- *    - Error-count bands (2027):
- *      Scientific: 0-8 errs -> 772-839 | 9-16 errs -> 688-805 | 17-24 errs -> 608-756 | >24 errs -> 483-687
- *      Skills:     0-3 errs -> 654-829 | 4-6 errs  -> 603-758 | 7-11 errs  -> 531-700 | 12-15 errs -> 572-666
+ * 2. Empirical cohort means: 2026 Scientific 675.68, Skills 540.74, overall 642.11;
+ *    2027 Saudi Scientific 694.6, Skills 674.1, overall 689.6.
+ *    - Approximate score loss per error: Scientific ~8, Skills ~18 points.
  *
- * Note: ETEC uses standardized/norm-referenced scoring (IRT/equating), so no one scores 1000.
- * This engine provides an approximate statistical estimate and range.
+ * These survey-based linear estimates are not official ETEC scores. The available
+ * error-count bands overlap, so they are not used as precise score mappings.
  */
 
 export type Subject = 'math' | 'physics' | 'chemistry' | 'biology' | 'skills';
@@ -89,36 +87,85 @@ const SUBJECT_LABELS: Record<Subject, string> = {
 };
 
 /**
- * Calibrated norm-referenced curve for Scientific section (88 questions).
- * Anchored to 2027 empirical bands:
- *   0 errs -> ~865, 4 errs -> ~808, 12 errs -> ~746, 20 errs -> ~682, 29 errs -> ~612, 44 errs -> ~520
+ * Approximate linear estimate anchored to the 2027 Saudi section mean. The
+ * reference error count is retained as a model assumption, not a measured mean.
  */
 export function estimateScientificScore(scaledErrors: number): number {
   const clamped = Math.max(0, Math.min(88, scaledErrors));
-  // Smooth piecewise-calibrated Z-score mapping
-  // Mean error in 2027 Saudis (~694.6) corresponds to ~18.5 errors
-  const meanErrors = 18.5;
-  const sdErrors = 11.5;
-  const z = (meanErrors - clamped) / sdErrors;
-  // Standardize to mean 694.6, SD 88, with soft asymptotic cap near 915
-  const raw = 694.6 + z * 88;
-  const capped = raw > 850 ? 850 + (raw - 850) * 0.45 : raw;
-  return Math.round(Math.max(350, Math.min(930, capped)));
+  const referenceErrors = 18.5;
+  const score = 694.6 + (referenceErrors - clamped) * 8;
+  return Math.round(Math.max(300, Math.min(900, score)));
 }
 
 /**
- * Calibrated norm-referenced curve for Skills section (22 questions).
- * Anchored to 2027 empirical bands:
- *   0 errs -> ~855, 2 errs -> ~765, 5 errs -> ~680, 9 errs -> ~615, 13 errs -> ~575
+ * Approximate linear estimate anchored to the 2027 Saudi section mean. The
+ * reference error count is retained as a model assumption, not a measured mean.
  */
 export function estimateSkillsScore(scaledErrors: number): number {
   const clamped = Math.max(0, Math.min(22, scaledErrors));
-  const meanErrors = 5.2;
-  const sdErrors = 3.6;
-  const z = (meanErrors - clamped) / sdErrors;
-  const raw = 674.1 + z * 82;
-  const capped = raw > 830 ? 830 + (raw - 830) * 0.45 : raw;
-  return Math.round(Math.max(380, Math.min(910, capped)));
+  const referenceErrors = 5.2;
+  const score = 674.1 + (referenceErrors - clamped) * 18;
+  return Math.round(Math.max(300, Math.min(900, score)));
+}
+
+export function combineSectionScores(scientificScore: number, skillsScore: number): number {
+  return Math.round(scientificScore * 0.75 + skillsScore * 0.25);
+}
+
+export function calculateScoreFromMistakes(
+  scientificMistakes: number,
+  skillsMistakes: number
+): ScoreResult {
+  if (!Number.isInteger(scientificMistakes) || scientificMistakes < 0 || scientificMistakes > 88) {
+    throw new RangeError('Scientific mistakes must be an integer from 0 to 88');
+  }
+  if (!Number.isInteger(skillsMistakes) || skillsMistakes < 0 || skillsMistakes > 22) {
+    throw new RangeError('Maharat mistakes must be an integer from 0 to 22');
+  }
+
+  const scientificScore = estimateScientificScore(scientificMistakes);
+  const skillsScore = estimateSkillsScore(skillsMistakes);
+  const scientific: SectionScoreBreakdown = {
+    correct: 88 - scientificMistakes,
+    wrong: scientificMistakes,
+    unsure: 0,
+    excluded: 0,
+    effectiveTotal: 88,
+    scaledErrorsMin: scientificMistakes,
+    scaledErrorsMax: scientificMistakes,
+    scaledErrorsExpected: scientificMistakes,
+    scoreMin: scientificScore,
+    scoreMax: scientificScore,
+    scoreExpected: scientificScore,
+  };
+  const skills: SectionScoreBreakdown = {
+    correct: 22 - skillsMistakes,
+    wrong: skillsMistakes,
+    unsure: 0,
+    excluded: 0,
+    effectiveTotal: 22,
+    scaledErrorsMin: skillsMistakes,
+    scaledErrorsMax: skillsMistakes,
+    scaledErrorsExpected: skillsMistakes,
+    scoreMin: skillsScore,
+    scoreMax: skillsScore,
+    scoreExpected: skillsScore,
+  };
+  const finalScore = combineSectionScores(scientificScore, skillsScore);
+
+  return {
+    scientific,
+    skills,
+    finalMin: finalScore,
+    finalMax: finalScore,
+    finalExpected: finalScore,
+    percentageMin: Number((finalScore / 10).toFixed(2)),
+    percentageMax: Number((finalScore / 10).toFixed(2)),
+    percentageExpected: Number((finalScore / 10).toFixed(2)),
+    bySubject: [],
+    totalMistakesMin: scientificMistakes + skillsMistakes,
+    totalMistakesMax: scientificMistakes + skillsMistakes,
+  };
 }
 
 function computeSection(
@@ -215,9 +262,9 @@ export function calculateScore(
   const scientific = computeSection(scientificQuestions, answersMap, 88, estimateScientificScore);
   const skills = computeSection(skillsQuestions, answersMap, 22, estimateSkillsScore);
 
-  const finalMin = Math.round(scientific.scoreMin * 0.8 + skills.scoreMin * 0.2);
-  const finalMax = Math.round(scientific.scoreMax * 0.8 + skills.scoreMax * 0.2);
-  const finalExpected = Math.round(scientific.scoreExpected * 0.8 + skills.scoreExpected * 0.2);
+  const finalMin = combineSectionScores(scientific.scoreMin, skills.scoreMin);
+  const finalMax = combineSectionScores(scientific.scoreMax, skills.scoreMax);
+  const finalExpected = combineSectionScores(scientific.scoreExpected, skills.scoreExpected);
 
   const subjects: Subject[] = ['math', 'physics', 'chemistry', 'biology', 'skills'];
   const bySubject: SubjectStats[] = subjects.map((subj) => {

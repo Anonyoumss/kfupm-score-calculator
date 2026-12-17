@@ -4,11 +4,13 @@ import { motion } from 'motion/react';
 import { QUESTIONS } from '../data/questions';
 import {
   calculateScore,
+  calculateScoreFromMistakes,
   Question,
   ScoreResult,
   Subject,
   UserAnswer,
 } from '../engine/scoring';
+import { apiUrl } from '../lib/api';
 
 const SUBJECT_TABS: { key: Subject | 'all'; label: string }[] = [
   { key: 'all', label: 'جميع الأسئلة' },
@@ -28,13 +30,18 @@ const SUBJECT_NAMES: Record<Subject, string> = {
 };
 
 export const CalculatorView: React.FC = () => {
+  const [inputMode, setInputMode] = useState<'questions' | 'mistakes'>('questions');
+  const [scientificMistakes, setScientificMistakes] = useState(0);
+  const [skillsMistakes, setSkillsMistakes] = useState(0);
   const [userName, setUserName] = useState('');
+  const [includeInLeaderboard, setIncludeInLeaderboard] = useState(false);
   const [activeSubject, setActiveSubject] = useState<Subject | 'all'>('all');
   const [answers, setAnswers] = useState<Map<string, UserAnswer>>(new Map());
   const [pairChoices, setPairChoices] = useState<Map<string, 'A' | 'B'>>(new Map());
   const [result, setResult] = useState<ScoreResult | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const scoreCounterRef = useRef<HTMLSpanElement>(null);
 
   const visibleQuestions = useMemo(() => {
@@ -99,28 +106,34 @@ export const CalculatorView: React.FC = () => {
 
   const handleCalculateAndSave = async () => {
     const answerList = Array.from(answers.values());
-    const computed = calculateScore(QUESTIONS, answerList);
+    const computed = inputMode === 'mistakes'
+      ? calculateScoreFromMistakes(scientificMistakes, skillsMistakes)
+      : calculateScore(QUESTIONS, answerList);
     setResult(computed);
     setSavedId(null);
+    setSaveError(null);
 
     setSaving(true);
     try {
-      const res = await fetch('/api/submissions', {
+      const res = await fetch(apiUrl('/api/submissions'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userName: userName.trim() || undefined,
-          isGuest: !userName.trim(),
-          answers: answerList,
-          result: computed,
+          displayName: userName.trim(),
+          includeInLeaderboard,
+          ...(inputMode === 'mistakes'
+            ? { scientificMistakes, skillsMistakes }
+            : { answers: answerList }),
         }),
       });
       if (res.ok) {
         const data = await res.json();
         setSavedId(data.id);
+      } else {
+        setSaveError('تعذر حفظ النتيجة. تحقق من اتصال الخدمة وحاول مجدداً.');
       }
     } catch {
-      // Offline or backend unavailable; still show local calculation
+      setSaveError('تعذر الاتصال بخدمة الحفظ. يمكنك مشاهدة التقدير، لكن لم تُحفظ النتيجة.');
     } finally {
       setSaving(false);
     }
@@ -152,31 +165,92 @@ export const CalculatorView: React.FC = () => {
               حاسبة الدرجة المتوقعة لاختبار القبول المبكر (KFUPM)
             </h1>
             <p style={{ margin: 0, fontSize: '15px', opacity: 0.92 }}>
-              أدخل إجاباتك من الاختبار (80% للقسم العلمي و20% للمهارات). إذا لم تتذكر إجابة سؤال، حدّد
+              أدخل إجاباتك من الاختبار (75% للقسم العلمي و25% للمهارات). إذا لم تتذكر إجابة سؤال، حدّد
               «غير متأكد» لحساب نطاق الدرجة (الحد الأدنى والأعلى)، أو «لم يأتِ في اختباري» لاستبعاده.
             </p>
           </div>
           <div style={{ minWidth: '240px', flex: '0 1 280px' }}>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
-              الاسم أو المعرّف (اختياري)
+              اسم العرض للوحة المتصدرين (اختياري)
             </label>
             <input
               type="text"
               className="m3-input"
-              placeholder="مثال: أحمد (أو اتركه فارغاً كمشارك مجهول)"
+              placeholder="اسم مستعار أو اتركه فارغاً"
               value={userName}
+              maxLength={24}
               onChange={(e) => setUserName(e.target.value)}
             />
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', fontSize: '12px' }}>
+              <input
+                type="checkbox"
+                checked={includeInLeaderboard}
+                onChange={(e) => setIncludeInLeaderboard(e.target.checked)}
+              />
+              أوافق على عرض درجتي واسم العرض علناً في لوحة المتصدرين
+            </label>
           </div>
         </div>
       </section>
 
+      <div className="m3-nav-tabs" aria-label="طريقة إدخال الإجابات">
+        <button
+          type="button"
+          className={`m3-tab-btn ${inputMode === 'questions' ? 'active' : ''}`}
+          onClick={() => setInputMode('questions')}
+        >
+          الإجابة عن الأسئلة
+        </button>
+        <button
+          type="button"
+          className={`m3-tab-btn ${inputMode === 'mistakes' ? 'active' : ''}`}
+          onClick={() => setInputMode('mistakes')}
+        >
+          إدخال عدد الأخطاء
+        </button>
+      </div>
+
+      {inputMode === 'mistakes' && (
+        <section className="m3-card">
+          <h2 style={{ fontSize: '20px', marginBottom: '8px' }}>كم سؤالاً أخطأت فيه؟</h2>
+          <p style={{ marginTop: 0, color: 'var(--md-sys-color-on-surface-variant)' }}>
+            أدخل عدد أخطائك في كل قسم للحصول على تقدير مباشر. النتيجة تقريبية وليست الدرجة الرسمية.
+          </p>
+          <div className="m3-grid-2">
+            <label>
+              العلمي — من 88 سؤالاً (75%)
+              <input
+                type="number"
+                className="m3-input"
+                min={0}
+                max={88}
+                step={1}
+                value={scientificMistakes}
+                onChange={(event) => setScientificMistakes(Math.max(0, Math.min(88, Math.trunc(Number(event.target.value) || 0))))}
+              />
+            </label>
+            <label>
+              مهارات — من 22 سؤالاً (25%)
+              <input
+                type="number"
+                className="m3-input"
+                min={0}
+                max={22}
+                step={1}
+                value={skillsMistakes}
+                onChange={(event) => setSkillsMistakes(Math.max(0, Math.min(22, Math.trunc(Number(event.target.value) || 0))))}
+              />
+            </label>
+          </div>
+        </section>
+      )}
+
       {/* Statistical Note */}
       <div className="m3-card-warning">
         <strong>ملاحظة إحصائية مهمة:</strong> الدرجة المعروضة هي{' '}
-        <strong>تقدير إحصائي تقريبي</strong> مبني على إحصائيات الفترة الأولى المبكر 2027 (2,187
-        مشارك) ودفعة 2026، وليس معادلة رسمية من هيئة تقويم التعليم والتدريب. يعتمد الاختبار الفعلي
-        على الانحراف المعياري وتكافؤ النماذج، ولذلك لا يحصل أحد على 1000.
+        <strong>تقدير إحصائي تقريبي</strong> وليس معادلة رسمية. يستخدم متوسطَي 2027 (العلمي 694.6
+        والمهارات 674.1) وخسارة تقديرية لكل خطأ (نحو 8 درجات علمي و18 مهارات). تختلف الدرجة الفعلية
+        حسب معادلة الاختبار وتكافؤ النماذج.
       </div>
 
       {/* Results Panel */}
@@ -221,7 +295,7 @@ export const CalculatorView: React.FC = () => {
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
               <div className="m3-card" style={{ padding: '14px 18px', minWidth: '170px' }}>
                 <div style={{ fontSize: '12px', color: 'var(--md-sys-color-on-surface-variant)' }}>
-                  القسم العلمي (80%)
+                  القسم العلمي (75%)
                 </div>
                 <div style={{ fontSize: '24px', fontWeight: 700, fontFamily: 'var(--font-display)' }}>
                   {result.scientific.scoreExpected}
@@ -232,7 +306,7 @@ export const CalculatorView: React.FC = () => {
               </div>
               <div className="m3-card" style={{ padding: '14px 18px', minWidth: '170px' }}>
                 <div style={{ fontSize: '12px', color: 'var(--md-sys-color-on-surface-variant)' }}>
-                  قسم المهارات (20%)
+                  قسم المهارات (25%)
                 </div>
                 <div style={{ fontSize: '24px', fontWeight: 700, fontFamily: 'var(--font-display)' }}>
                   {result.skills.scoreExpected}
@@ -245,7 +319,8 @@ export const CalculatorView: React.FC = () => {
           </div>
 
           {/* Subject Breakdown */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
+          {result.bySubject.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
             {result.bySubject.map((sub) => (
               <div
                 key={sub.subject}
@@ -267,16 +342,24 @@ export const CalculatorView: React.FC = () => {
                 </div>
               </div>
             ))}
-          </div>
+            </div>
+          )}
 
           {savedId && (
             <div style={{ marginTop: '12px', fontSize: '13px', color: 'var(--md-sys-color-primary)' }}>
               تم حفظ مشاركتك بنجاح (رقم المرجع: {savedId}).
             </div>
           )}
+          {saveError && (
+            <div role="alert" style={{ marginTop: '12px', fontSize: '13px', color: 'var(--md-sys-color-error)' }}>
+              {saveError}
+            </div>
+          )}
         </motion.section>
       )}
 
+      {inputMode === 'questions' && (
+      <>
       {/* Filter & Action Bar */}
       <div
         style={{
@@ -417,6 +500,8 @@ export const CalculatorView: React.FC = () => {
           );
         })}
       </div>
+      </>
+      )}
 
       {/* Bottom Calculate CTA */}
       <div style={{ display: 'flex', justifyContent: 'center', marginTop: '12px' }}>
@@ -426,7 +511,7 @@ export const CalculatorView: React.FC = () => {
           onClick={handleCalculateAndSave}
           disabled={saving}
         >
-          {saving ? 'جاري الحساب والحفظ...' : 'احسب الدرجة المتوقعة واحفظ النتيجة'}
+          {saving ? 'جاري الحساب والحفظ...' : inputMode === 'mistakes' ? 'احسب الدرجة من عدد الأخطاء' : 'احسب الدرجة المتوقعة واحفظها'}
         </button>
       </div>
     </div>

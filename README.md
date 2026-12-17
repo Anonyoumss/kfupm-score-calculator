@@ -1,39 +1,40 @@
-<div align="center">
+# حاسبة درجة القبول المبكر في جامعة الملك فهد للبترول والمعادن
 
-# KFUPM Early Admission Score Calculator
+أداة عربية تقدّر الدرجة من 1000، وتساعدك على معرفة نتيجتك التقريبية في اختبار القبول المبكر. **المعادلة المستخدمة: 75% للقسم العلمي و25% لقسم مهارات**. الأداة مستقلة وغير رسمية، ولا تضمن مطابقة الدرجة الفعلية.
 
-**An Arabic-first, Material 3 Expressive score estimator and analytics dashboard for the KFUPM Early Admission Exam — calibrated on 2027 & 2026 empirical data.**
+**[افتح الموقع](https://anonyoumss.github.io/kfupm-score-calculator/)** · **[الإبلاغ عن مشكلة](https://github.com/Anonyoumss/kfupm-score-calculator/issues/new)** · **[حالة النشر](https://github.com/Anonyoumss/kfupm-score-calculator/actions/workflows/deploy.yml)**
 
-[![Deploy](https://github.com/Anonyoumss/kfupm-score-calculator/actions/workflows/deploy.yml/badge.svg)](https://github.com/Anonyoumss/kfupm-score-calculator/actions/workflows/deploy.yml)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev)
-[![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)](https://expressjs.com)
+## طريقة الاستخدام
 
-**[Live app](https://anonyoumss.github.io/kfupm-score-calculator/)** · **[Report a bug](https://github.com/Anonyoumss/kfupm-score-calculator/issues/new)**
+1. اختر إما الإجابة عن الأسئلة أو إدخال عدد الأخطاء مباشرة.
+2. عند إدخال الأخطاء، اكتب عدد أخطاء القسم العلمي (من 88) وقسم مهارات (من 22).
+3. اضغط «احسب الدرجة» لعرض الدرجة المتوقعة ودرجتي القسمين.
+4. يمكنك اختيارياً الموافقة على نشر اسم مستعار ودرجتك في لوحة المتصدرين.
 
-</div>
+## طريقة التقدير
 
----
+- الدرجة النهائية = `0.75 × العلمي + 0.25 × مهارات`.
+- يستند تقدير الأقسام إلى متوسطات مجموعة 2027 السعودية: العلمي 694.6 ومهارات 674.1، مع افتراض تقريبي لخسارة نحو 8 درجات لكل خطأ علمي و18 درجة لكل خطأ في مهارات.
+- أرقام الأخطاء ومتوسطات الاستبيان ليست معادلة رسمية من هيئة تقويم التعليم والتدريب. قد تختلف الدرجات الفعلية بسبب معايرة الاختبار والنماذج.
 
-KFUPM Early Admission Score Calculator estimates a student's expected score out of **1000** (80% Scientific / 20% Skills) using a norm-referenced Z-score curve calibrated against official ETEC exam structure (110 questions across 5 sections) and empirical 2027 & 2026 student survey distributions.
+## لوحة الإحصائيات والخصوصية
 
-## Features
+تعرض صفحة الإحصائيات عدد الزيارات التقريبي، وعدد عمليات الحساب، ومتوسط الدرجات، وتوزيع الدرجات على نطاقات، وقائمة المتصدرين الذين وافقوا على النشر فقط. لا يخزن الخادم إجابات الأسئلة؛ بل يحسب الدرجة ويحتفظ بالنتيجة والأقسام واسم العرض الاختياري ووقت الإرسال. عدد الزيارات هو عدد جلسات المتصفح وليس عدد أشخاص فريدين.
 
-- **Uncertainty & Exclusion Controls**: Mark any question as *Unsure / Don't Remember* to compute a realistic score range (optimistic vs. pessimistic bounds), or *Not in My Test* to exclude it proportionally.
-- **Paired Question Variants**: Handles module-specific 1–2 word question pairs (Version A vs. Version B), disqualifying the unselected variant and tracking which version appears most often.
-- **Admin Analytics Dashboard**: View average expected scores, percentage equivalents, mistakes by subject, most missed questions, variant selection stats, and inspect individual user submissions.
-- **Material 3 Expressive UI**: Full Arabic RTL layout with warm neutral surfaces, tonal containers, `anime.js` score counter animations, and Privacy Policy / Terms of Service modals.
-
-## Local Development
+## تشغيل المشروع محلياً
 
 ```bash
-# Install dependencies
 npm install
-
-# Terminal 1: Start Express API backend (port 3001)
 npm run server
-
-# Terminal 2: Start Vite dev server (port 5173)
 npm run dev
 ```
+
+تعمل الواجهة على `http://localhost:5173` والخدمة الخلفية على المنفذ `3001`. يستعمل Vite الوكيل المحلي لطلبات `/api`.
+
+## نشر الموقع والخدمة الخلفية
+
+يُنشر الموقع الثابت على GitHub Pages، لكنه لا يخزن بيانات المشاركات بنفسه. لتفعيل تحديث لوحة المتصدرين والإحصائيات، انشر `server.ts` كخدمة API مع تخزين دائم، واضبط متغير المستودع `VITE_API_URL` على عنوان الخدمة (HTTPS)، واضبط `FRONTEND_ORIGIN` على أصل الموقع ثم أعد نشر Pages. لا تضع بيانات API في الواجهة الأمامية.
+
+## رسالة واتساب مقترحة
+
+> جرّبوا حاسبة القبول المبكر لـKFUPM! جاوبوا الأسئلة أو أدخلوا عدد أخطائكم في العلمي ومهارات، وبتشوفون درجة متوقعة حسب 75% علمي و25% مهارات. النتيجة تقديرية وليست رسمية، وتقدرون تشاركونها اختيارياً في لوحة المتصدرين: https://anonyoumss.github.io/kfupm-score-calculator/

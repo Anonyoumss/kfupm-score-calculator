@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "server": "tsx server.ts",
+    "test": "tsx --test src/engine/scoring.test.ts",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

@@ -1,11 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CalculatorView } from './components/CalculatorView';
-import { AdminDashboard } from './components/AdminDashboard';
+import { PublicDashboard } from './components/PublicDashboard';
 import { LegalModal } from './components/LegalModal';
+import { apiUrl } from './lib/api';
 
 export const App: React.FC = () => {
   const [view, setView] = useState<'calculator' | 'admin'>('calculator');
   const [legalModal, setLegalModal] = useState<'privacy' | 'tos' | null>(null);
+  const [visitTrackingError, setVisitTrackingError] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem('visit-counted')) return;
+    sessionStorage.setItem('visit-counted', 'true');
+    void fetch(apiUrl('/api/visits'), { method: 'POST' })
+      .then((response) => {
+        if (!response.ok) throw new Error('Visit count request failed');
+      })
+      .catch(() => {
+        sessionStorage.removeItem('visit-counted');
+        setVisitTrackingError(true);
+      });
+  }, []);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -18,7 +33,7 @@ export const App: React.FC = () => {
                 حاسبة القبول المبكر
               </div>
               <div style={{ fontSize: '12px', color: 'var(--md-sys-color-on-surface-variant)' }}>
-                تقدير الدرجة الإحصائي (80% علمي + 20% مهارات)
+                تقدير الدرجة (75% علمي + 25% مهارات)
               </div>
             </div>
           </div>
@@ -34,18 +49,21 @@ export const App: React.FC = () => {
               className={`m3-tab-btn ${view === 'admin' ? 'active' : ''}`}
               onClick={() => setView('admin')}
             >
-              لوحة المشرف
+              المتصدرون والإحصائيات
             </button>
           </nav>
         </div>
       </header>
 
       <main className="m3-container" style={{ flex: 1 }}>
-        {view === 'calculator' ? <CalculatorView /> : <AdminDashboard />}
+        {view === 'calculator' ? <CalculatorView /> : <PublicDashboard />}
       </main>
 
       <footer className="m3-footer">
         <div>أداة تقديرية مستقلة مبنية على إحصائيات القبول المبكر 2027 و 2026</div>
+        {visitTrackingError && (
+          <div role="status">تعذر تسجيل هذه الزيارة حالياً.</div>
+        )}
         <div className="m3-footer-links">
           <button className="m3-link-btn" onClick={() => setLegalModal('privacy')}>
             سياسة الخصوصية
