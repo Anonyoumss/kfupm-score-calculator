@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getPublicStats, saveSubmission, trackVisit } from './firestore';
+import { getPublicStats, saveSubmission, trackVisit } from './supabase';
 
 const originalFetch = globalThis.fetch;
 
-function firestoreDocument(
+function supabaseRow(
   id: string,
   displayName: string,
   includeInLeaderboard: boolean,
@@ -13,25 +13,23 @@ function firestoreDocument(
   skillsScore: number
 ) {
   return {
-    name: `projects/scholar-gat/databases/(default)/documents/kfupm_score_submissions/${id}`,
-    fields: {
-      displayName: { stringValue: displayName },
-      includeInLeaderboard: { booleanValue: includeInLeaderboard },
-      score: { integerValue: String(score) },
-      scientificScore: { integerValue: String(scientificScore) },
-      skillsScore: { integerValue: String(skillsScore) },
-      createdAt: { timestampValue: '2026-12-17T20:00:00.000Z' },
-    },
+    id,
+    display_name: displayName,
+    include_in_leaderboard: includeInLeaderboard,
+    score,
+    scientific_score: scientificScore,
+    skills_score: skillsScore,
+    created_at: '2026-12-17T20:00:00.000Z',
   };
 }
 
-test('score persistence sends only computed summary fields to Firestore', async () => {
+test('score persistence sends only computed summary fields to Supabase', async () => {
   let url = '';
   let body: Record<string, unknown> = {};
   globalThis.fetch = async (input, init) => {
     url = String(input);
     body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return new Response(JSON.stringify({ name: 'saved' }), { status: 200 });
+    return new Response(null, { status: 201 });
   };
 
   try {
@@ -44,22 +42,23 @@ test('score persistence sends only computed summary fields to Firestore', async 
       scientificMistakes: 2,
       skillsMistakes: 1,
     });
-    const fields = body.fields as Record<string, { stringValue?: string }>;
-    assert.match(url, /kfupm_score_submissions\?key=/);
-    assert.equal(fields.displayName.stringValue, '');
-    assert.equal('answers' in fields, false);
+    assert.match(url, /ufcpoghovppgmdiurhfr\.supabase\.co\/rest\/v1\/kfupm_score_submissions/);
+    assert.equal(body.display_name, null);
+    assert.equal('answers' in body, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test('visit tracking treats a repeat session as already counted', async () => {
-  globalThis.fetch = async () => new Response(
-    JSON.stringify({ error: { message: 'Document already exists' } }),
-    { status: 409 }
-  );
+test('visit tracking upserts a session idempotently', async () => {
+  let headers: HeadersInit | undefined;
+  globalThis.fetch = async (_input, init) => {
+    headers = init?.headers;
+    return new Response(null, { status: 201 });
+  };
   try {
     await trackVisit('same-session');
+    assert.equal(new Headers(headers).get('Prefer'), 'resolution=ignore-duplicates,return=minimal');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -68,13 +67,13 @@ test('visit tracking treats a repeat session as already counted', async () => {
 test('public stats count all records but expose names only with opt-in', async () => {
   globalThis.fetch = async (input) => {
     const url = String(input);
-    const documents = url.includes('kfupm_score_visits')
-      ? [{ name: 'visit' }]
-      : [
-          firestoreDocument('private', '', false, 700, 710, 670),
-          firestoreDocument('public', 'Public name', true, 820, 830, 790),
-        ];
-    return new Response(JSON.stringify({ documents }), { status: 200 });
+    if (url.includes('kfupm_score_visits')) {
+      return new Response(null, { status: 200, headers: { 'content-range': '0-0/1' } });
+    }
+    return new Response(JSON.stringify([
+      supabaseRow('private', '', false, 700, 710, 670),
+      supabaseRow('public', 'Public name', true, 820, 830, 790),
+    ]), { status: 200 });
   };
 
   try {

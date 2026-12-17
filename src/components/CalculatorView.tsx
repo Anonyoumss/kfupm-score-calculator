@@ -10,7 +10,7 @@ import {
   Subject,
   UserAnswer,
 } from '../engine/scoring';
-import { saveSubmission } from '../lib/firestore';
+import { saveSubmission } from '../lib/supabase';
 
 const SUBJECT_TABS: { key: Subject | 'all'; label: string }[] = [
   { key: 'all', label: 'جميع الأسئلة' },
@@ -126,7 +126,7 @@ export const CalculatorView: React.FC = () => {
       });
       setSavedId(id);
     } catch {
-      setSaveError('تعذر حفظ النتيجة في Firebase. قد تحتاج قواعد Firestore إلى النشر أو لم يتم تفعيل قاعدة البيانات.');
+      setSaveError('تعذر حفظ النتيجة. تحقق من إعداد قاعدة البيانات ثم حاول مجدداً.');
     } finally {
       setSaving(false);
     }

@@ -1,20 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getPublicStats } from '../lib/firestore';
-
-interface PublicStats {
-  visits: number;
-  totalSubmissions: number;
-  averageExpectedScore: number;
-  scoreDistribution: { label: string; count: number }[];
-  leaderboard: {
-    id: string;
-    displayName: string;
-    score: number;
-    scientificScore: number;
-    skillsScore: number;
-    createdAt: string;
-  }[];
-}
+import { getPublicStats, PublicStats } from '../lib/supabase';
 
 export const PublicDashboard: React.FC = () => {
   const [stats, setStats] = useState<PublicStats | null>(null);
@@ -27,7 +12,7 @@ export const PublicDashboard: React.FC = () => {
     try {
       setStats(await getPublicStats());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'تعذر الاتصال بـ Firebase.');
+      setError(reason instanceof Error ? reason.message : 'تعذر الاتصال بـ Supabase.');
     } finally {
       setLoading(false);
     }
@@ -53,8 +38,8 @@ export const PublicDashboard: React.FC = () => {
 
       {error ? (
         <div className="m3-card" role="alert">
-          <strong>تعذر الاتصال بـ Firestore:</strong> {error}
-          <p>إذا كانت هذه أول مرة، انشر قواعد Firestore من مستودع المشروع باستخدام الأمر الموضح في README.</p>
+          <strong>تعذر الاتصال بـ Supabase:</strong> {error}
+          <p>تحقق من تطبيق إعداد قاعدة البيانات الوارد في README.</p>
         </div>
       ) : loading ? (
         <div className="m3-skeleton" style={{ height: '180px' }} />

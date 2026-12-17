@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CalculatorView } from './components/CalculatorView';
 import { PublicDashboard } from './components/PublicDashboard';
 import { LegalModal } from './components/LegalModal';
-import { trackVisit } from './lib/firestore';
+import { trackVisit } from './lib/supabase';
 
 export const App: React.FC = () => {
   const [view, setView] = useState<'calculator' | 'admin'>('calculator');
