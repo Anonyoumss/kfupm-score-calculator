@@ -74,6 +74,20 @@ export async function saveSubmission(input: {
   return id;
 }
 
+export async function saveEmailFollowup(input: {
+  email: string;
+  submissionId: string;
+}): Promise<void> {
+  await supabaseFetch('kfupm_email_followups', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      email: input.email.trim().toLowerCase(),
+      submission_id: input.submissionId,
+    }),
+  });
+}
+
 export async function trackVisit(sessionId: string): Promise<void> {
   await supabaseFetch('kfupm_score_visits?on_conflict=session_id', {
     method: 'POST',

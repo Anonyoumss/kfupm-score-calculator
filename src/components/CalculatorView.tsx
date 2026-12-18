@@ -10,7 +10,7 @@ import {
   Subject,
   UserAnswer,
 } from '../engine/scoring';
-import { saveSubmission } from '../lib/supabase';
+import { saveEmailFollowup, saveSubmission } from '../lib/supabase';
 
 const SUBJECT_TABS: { key: Subject | 'all'; label: string }[] = [
   { key: 'all', label: 'جميع الأسئلة' },
@@ -39,6 +39,12 @@ export const CalculatorView: React.FC = () => {
   const [answers, setAnswers] = useState<Map<string, UserAnswer>>(new Map());
   const [pairChoices, setPairChoices] = useState<Map<string, 'A' | 'B'>>(new Map());
   const [result, setResult] = useState<ScoreResult | null>(null);
+  const [pendingResult, setPendingResult] = useState<ScoreResult | null>(null);
+  const [pendingSubmissionId, setPendingSubmissionId] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [emailConsent, setEmailConsent] = useState(false);
+  const [canSkipEmail, setCanSkipEmail] = useState(false);
+  const [emailPromptError, setEmailPromptError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -104,33 +110,67 @@ export const CalculatorView: React.FC = () => {
     });
   };
 
-  const handleCalculateAndSave = async () => {
+  const handleCalculateAndSave = () => {
     const answerList = Array.from(answers.values());
     const computed = inputMode === 'mistakes'
       ? calculateScoreFromMistakes(scientificMistakes, skillsMistakes)
       : calculateScore(QUESTIONS, answerList);
-    setResult(computed);
-    setSavedId(null);
-    setSaveError(null);
+    setPendingResult(computed);
+    setPendingSubmissionId(null);
+    setCanSkipEmail(false);
+    setEmailPromptError(null);
+    setEmail('');
+    setEmailConsent(false);
+  };
 
+  const revealScore = async (withEmail: boolean) => {
+    if (!pendingResult || saving) return;
+    if (withEmail && (!emailConsent || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
+      setEmailPromptError('أدخل بريداً إلكترونياً صحيحاً ووافق على استخدامه للإحصائيات والمتابعة.');
+      return;
+    }
+
+    const computed = pendingResult;
     setSaving(true);
+    setEmailPromptError(null);
     try {
-      const id = await saveSubmission({
-        displayName: userName.trim(),
-        includeInLeaderboard,
-        score: computed.finalExpected,
-        scientificScore: computed.scientific.scoreExpected,
-        skillsScore: computed.skills.scoreExpected,
-        scientificMistakes: computed.scientific.scaledErrorsExpected,
-        skillsMistakes: computed.skills.scaledErrorsExpected,
-      });
+      const id = pendingSubmissionId || await saveSubmission({
+          displayName: userName.trim(),
+          includeInLeaderboard,
+          score: computed.finalExpected,
+          scientificScore: computed.scientific.scoreExpected,
+          skillsScore: computed.skills.scoreExpected,
+          scientificMistakes: computed.scientific.scaledErrorsExpected,
+          skillsMistakes: computed.skills.scaledErrorsExpected,
+        });
+      setPendingSubmissionId(id);
+      if (withEmail) {
+        try {
+          await saveEmailFollowup({ email, submissionId: id });
+        } catch {
+          setResult(computed);
+          setSavedId(id);
+          setSaveError('تم حفظ الدرجة، لكن تعذر حفظ البريد. لا ترسل المحاولة مجدداً؛ يمكنك متابعة درجتك.');
+          setPendingResult(null);
+          return;
+        }
+      }
+      setResult(computed);
       setSavedId(id);
+      setSaveError(null);
+      setPendingResult(null);
     } catch {
-      setSaveError('تعذر حفظ النتيجة. تحقق من إعداد قاعدة البيانات ثم حاول مجدداً.');
+      setEmailPromptError('تعذر حفظ طلبك. تحقق من الاتصال وحاول مجدداً؛ لم نغلق هذه النافذة.');
     } finally {
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (!pendingResult) return;
+    const timeoutId = window.setTimeout(() => setCanSkipEmail(true), 3000);
+    return () => window.clearTimeout(timeoutId);
+  }, [pendingResult]);
 
   useEffect(() => {
     if (result && scoreCounterRef.current) {
@@ -507,6 +547,77 @@ export const CalculatorView: React.FC = () => {
           {saving ? 'جاري الحساب والحفظ...' : inputMode === 'mistakes' ? 'احسب الدرجة من عدد الأخطاء' : 'احسب الدرجة المتوقعة واحفظها'}
         </button>
       </div>
+
+      {pendingResult && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="email-followup-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 60,
+            display: 'grid',
+            placeItems: 'center',
+            padding: '20px',
+            backgroundColor: 'rgba(27, 28, 24, 0.62)',
+          }}
+        >
+          <section className="m3-card" style={{ width: 'min(100%, 520px)' }}>
+            <h2 id="email-followup-title" style={{ fontSize: '22px', marginBottom: '8px' }}>
+              شاركنا بريدك اختيارياً
+            </h2>
+            <p style={{ marginTop: 0, color: 'var(--md-sys-color-on-surface-variant)' }}>
+              البريد اختياري ويُحفظ منفصلاً عن لوحة المتصدرين للتحليل الإحصائي. لا توجد خدمة إرسال
+              بريد مفعّلة حالياً، لذلك لن تصلك رسائل الآن. يمكنك تخطي الخطوة بعد 3 ثوانٍ.
+            </p>
+            <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '6px' }}>
+              البريد الإلكتروني (اختياري)
+            </label>
+            <input
+              type="email"
+              className="m3-input"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="name@example.com"
+              disabled={saving}
+            />
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '12px', fontSize: '13px' }}>
+              <input
+                type="checkbox"
+                checked={emailConsent}
+                onChange={(event) => setEmailConsent(event.target.checked)}
+                disabled={saving}
+              />
+              أوافق على حفظ بريدي مع الدرجة المقدرة لأغراض التحليل الإحصائي.
+            </label>
+            {emailPromptError && (
+              <div role="alert" style={{ marginTop: '10px', color: 'var(--md-sys-color-error)', fontSize: '13px' }}>
+                {emailPromptError}
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap', marginTop: '18px' }}>
+              <button
+                type="button"
+                className="m3-btn-outlined"
+                disabled={!canSkipEmail || saving}
+                onClick={() => void revealScore(false)}
+              >
+                {canSkipEmail ? 'تخطي ومشاهدة الدرجة' : 'يمكنك التخطي بعد 3 ثوانٍ'}
+              </button>
+              <button
+                type="button"
+                className="m3-btn-filled"
+                disabled={!email.trim() || !emailConsent || saving}
+                onClick={() => void revealScore(true)}
+              >
+                {saving ? 'جارٍ الحفظ...' : 'موافقة ومشاهدة الدرجة'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

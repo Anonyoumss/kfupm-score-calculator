@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getPublicStats, saveSubmission, trackVisit } from './supabase';
+import { getPublicStats, saveEmailFollowup, saveSubmission, trackVisit } from './supabase';
 
 const originalFetch = globalThis.fetch;
 
@@ -59,6 +59,30 @@ test('visit tracking upserts a session idempotently', async () => {
   try {
     await trackVisit('same-session');
     assert.equal(new Headers(headers).get('Prefer'), 'resolution=ignore-duplicates,return=minimal');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('email follow-up is stored separately and only when the user opts in', async () => {
+  let url = '';
+  let body: Record<string, unknown> = {};
+  globalThis.fetch = async (input, init) => {
+    url = String(input);
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(null, { status: 201 });
+  };
+  try {
+    await saveEmailFollowup({
+      email: '  student@example.com ',
+      submissionId: '00000000-0000-4000-8000-000000000001',
+    });
+    assert.match(url, /kfupm_email_followups/);
+    assert.deepEqual(body, {
+      email: 'student@example.com',
+      submission_id: '00000000-0000-4000-8000-000000000001',
+    });
+    assert.equal('display_name' in body, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
