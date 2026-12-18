@@ -1,5 +1,3 @@
-create extension if not exists pgcrypto;
-
 create table if not exists public.kfupm_score_submissions (
   id uuid primary key default gen_random_uuid(),
   display_name text,
